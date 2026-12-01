@@ -74,7 +74,7 @@ export function Navbar() {
           onClick={() => setSettingsOpen(true)}
         >
           <Settings size={15} />
-          API 與設定
+          Agent 串接與設定
         </button>
       </div>
     </header>

@@ -2,6 +2,7 @@ import JSZip from 'jszip';
 import type {
   AppSettings,
   BookmarkRecord,
+  CodingAgentTarget,
   ExportOptions,
   KeyframeRecord,
   SessionRecord,
@@ -17,6 +18,61 @@ import {
   sanitizeFolderName,
 } from './format';
 import { getTemplatePrompt } from './summary';
+
+export interface CodingAgentProfile {
+  id: CodingAgentTarget;
+  name: string;
+  shortName: string;
+  tagline: string;
+  steps: string[];
+}
+
+export const CODING_AGENT_PROFILES: CodingAgentProfile[] = [
+  {
+    id: 'antigravity',
+    name: 'Antigravity (agy)',
+    shortName: 'Antigravity',
+    tagline: '免 API Key，直接讀取本機匯出資料夾中的 session.md 與投影片截圖 frames/',
+    steps: [
+      '在下方「綁定本機課程資料夾」（例如 ~/course-notes，建議放在你平常開啟的 Workspace 內）。',
+      '錄完課程後，到「回放與 AI → Agent 匯出」點一下「寫入已綁定資料夾」。',
+      '在 Antigravity 對話框貼上自動產生的指令，即可同時閱讀逐字稿與投影片圖片生成筆記。',
+    ],
+  },
+  {
+    id: 'claude-code',
+    name: 'Claude Code (claude)',
+    shortName: 'Claude Code',
+    tagline: '支援終端機 CLI 一行指令或互動模式讀取課程包與 AGENTS.md',
+    steps: [
+      '在下方「綁定本機課程資料夾」（例如 ~/course-notes）並填入你的本機路徑提示。',
+      '匯出課程包後，該資料夾會自動包含 session.md、frames/ 截圖與 AGENTS.md。',
+      '在終端機直接貼上產生的 `claude "..."` 指令（或在 Claude Code 貼上對話提示）即可產出筆記。',
+    ],
+  },
+  {
+    id: 'codex',
+    name: 'OpenAI Codex CLI (codex)',
+    shortName: 'Codex',
+    tagline: '原生支援 AGENTS.md 導讀檔，打開資料夾就能精準讀懂課程結構',
+    steps: [
+      '在下方「綁定本機課程資料夾」（例如 ~/course-notes），並開啟「匯出時自動產生 AGENTS.md」。',
+      '錄製完成後一鍵匯出至綁定資料夾。',
+      '在終端機執行自動產生的 `codex "..."` 指令，Codex 會自動依 AGENTS.md 閱讀逐字稿與截圖。',
+    ],
+  },
+  {
+    id: 'cursor',
+    name: 'Cursor IDE',
+    shortName: 'Cursor',
+    tagline: '在 Cursor Agent / Composer 直接以 @ 參照 session.md 與 frames/',
+    steps: [
+      '將你的 Cursor 筆記資料夾（或專案內 docs/courses/）設為「預設匯出資料夾」。',
+      '課程錄完後一鍵匯出，資料夾會立即出現在 Cursor 檔案樹中。',
+      '複製產生的 `@...` 提示貼到 Cursor Agent，即可自動產出結構化 Markdown 筆記。',
+    ],
+  },
+];
 
 export function buildFrameFileName(kf: KeyframeRecord, index: number): string {
   const tag = formatTimeFileTag(kf.timestampSec);
@@ -39,6 +95,34 @@ export function buildWebVtt(segments: TranscriptSegment[]): string {
     lines.push('');
   });
   return lines.join('\n');
+}
+
+/**
+ * Generates an AGENTS.md guide file inside the exported folder so any Coding Agent
+ * (Antigravity, Codex, Claude Code, Cursor) automatically understands the bundle layout.
+ */
+export function buildAgentGuideMarkdown(session: SessionRecord): string {
+  const isCourse = session.type === 'course';
+  return [
+    '# AGENTS.md — RecNote Studio 課程／會議素材導讀',
+    '',
+    '此資料夾由 **RecNote Studio** 匯出，包含一段線上' + (isCourse ? '課程' : '會議') + '的完整多模態素材。',
+    '',
+    '## 檔案結構說明',
+    '- `session.md`：**主要閱讀入口**。包含 YAML 中繼資料、使用者重點書籤，以及依時間軸交錯排列的逐字稿與關鍵畫面圖片路徑。',
+    '- `frames/*.jpg`：錄影期間自動偵測投影片／程式碼切換與手動截取的高清畫面，檔名包含時間戳 `HH-MM-SS`。請直接檢視與重點段落相鄰的圖片，補足口語未念出的程式碼、架構圖與簡報內容。',
+    '- `PROMPT_TEMPLATE.md`：使用者偏好的摘要格式與提示詞。',
+    '- `subtitles.vtt`：標準 WebVTT 字幕檔。',
+    '- `metadata.json`：結構化時間戳、書籤與影格清單。',
+    '- `audio.webm` / `recording.webm`（選配）：原始音訊／錄影檔。',
+    '',
+    '## Agent 產出規範建議',
+    '1. 優先閱讀 `session.md`，並搭配檢視 `frames/` 中的關鍵投影片／程式碼截圖。',
+    '2. 在摘要中保留 `[MM:SS]` 時間戳，方便使用者回到 RecNote Studio 點擊跳轉回放。',
+    '3. 特別強調 `session.md` 頂部「使用者標記重點（Bookmarks）」提到的段落。',
+    '4. 預設將最終整理好的筆記輸出為同目錄下的 `notes.md`（繁體中文，保留精確英文技術術語與程式碼區塊）。',
+    '',
+  ].join('\n');
 }
 
 /**
@@ -75,7 +159,7 @@ export function buildAgentSessionMarkdown(opts: {
     '',
     `# ${session.title}`,
     '',
-    '> 此檔案由 **RecNote Studio** 匯出，專為 Coding Agent（Claude Code / Cursor / Codex / Antigravity）與多模態 LLM 設計。',
+    '> 此檔案由 **RecNote Studio** 匯出，專為 Coding Agent（Antigravity / Claude Code / Codex / Cursor）與多模態 LLM 設計。',
     '> 所有時間戳皆對應 `recording.webm` 與 `audio.webm`，投影片／程式碼畫面截圖位於 `./frames/`。',
     '',
   ];
@@ -136,18 +220,43 @@ export function buildFolderName(session: SessionRecord): string {
   return `${formatDateSlug(session.createdAt)}_${sanitizeFolderName(session.title)}`;
 }
 
-export function buildCodingAgentInstruction(session: SessionRecord): string {
+export function buildCodingAgentInstruction(
+  session: SessionRecord,
+  agentTarget: CodingAgentTarget = 'antigravity',
+  workspacePathHint = ''
+): string {
   const folder = buildFolderName(session);
+  const cleanBase = workspacePathHint.trim().replace(/\/+$/, '');
+  const fullPath = cleanBase ? `${cleanBase}/${folder}` : folder;
+
   const roleDesc =
     session.type === 'course'
-      ? '一份結構化的技術課程筆記，整理核心概念、架構步驟、投影片／畫面中的程式碼與指令範例，並保留 `[MM:SS]` 時間戳與課後複習問題'
-      : '一份精準的會議紀要，整理會議結論、關鍵決策、Action Items 表格（含負責人與時程）與待追蹤風險，並保留 `[MM:SS]` 時間戳';
+      ? '一份結構化的技術課程筆記，整理核心概念、架構步驟、投影片／畫面中的程式碼與指令範例，並保留 [MM:SS] 時間戳與課後複習問題'
+      : '一份精準的會議紀要，整理會議結論、關鍵決策、Action Items 表格（含負責人與時程）與待追蹤風險，並保留 [MM:SS] 時間戳';
 
-  return `請閱讀 \`${folder}/session.md\` 以及裡面引用的 \`${folder}/frames/\` 關鍵畫面截圖，幫我整理成${roleDesc}，並將結果儲存為 \`${folder}/notes.md\`。`;
+  const corePrompt = `請閱讀 ${fullPath}/session.md 以及裡面引用的 ${fullPath}/frames/ 關鍵畫面截圖，幫我整理成${roleDesc}，並將結果儲存為 ${fullPath}/notes.md。`;
+
+  if (agentTarget === 'claude-code') {
+    return `# 在終端機執行（或直接複製引號內的文字貼給 Claude Code）：\nclaude "${corePrompt}"`;
+  }
+
+  if (agentTarget === 'codex') {
+    return `# 在終端機執行（Codex 會自動讀取 AGENTS.md）：\ncodex "${corePrompt}"`;
+  }
+
+  if (agentTarget === 'cursor') {
+    return `@${folder}/session.md @${folder}/frames 請結合這份時間軸逐字稿與投影片截圖，幫我整理成${roleDesc}，並寫入 ${folder}/notes.md。`;
+  }
+
+  // Default: Antigravity (agy)
+  return `請閱讀 \`${fullPath}/session.md\` 以及裡面引用的 \`${fullPath}/frames/\` 關鍵畫面截圖，幫我整理成${roleDesc}，並將結果儲存為 \`${fullPath}/notes.md\`。`;
 }
 
 export function isDirectoryPickerSupported(): boolean {
-  return typeof window !== 'undefined' && typeof (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker === 'function';
+  return (
+    typeof window !== 'undefined' &&
+    typeof (window as unknown as { showDirectoryPicker?: unknown }).showDirectoryPicker === 'function'
+  );
 }
 
 interface ExportPayload {
@@ -162,7 +271,7 @@ interface ExportPayload {
   settings: AppSettings;
 }
 
-function collectTextFiles(payload: ExportPayload) {
+function collectBundleFiles(payload: ExportPayload) {
   const { session, keyframes, bookmarks, segments, latestSummary, options, settings } = payload;
   const files: Array<{ path: string; content: string | Blob }> = [];
 
@@ -173,15 +282,26 @@ function collectTextFiles(payload: ExportPayload) {
     });
   }
 
+  if (options.includeAgentGuide) {
+    files.push({
+      path: 'AGENTS.md',
+      content: buildAgentGuideMarkdown(session),
+    });
+  }
+
   if (options.includePromptTemplate) {
     const promptBody = getTemplatePrompt(options.summaryTemplateId, settings);
     const agentPrompt = [
       '# AI / Coding Agent 摘要提示詞模板',
       '',
-      '## 建議給 Coding Agent（Claude Code / Cursor / Codex / Antigravity）的指令',
+      `## 建議指令（${settings.preferredCodingAgent}）`,
       '',
       '```text',
-      buildCodingAgentInstruction(session),
+      buildCodingAgentInstruction(
+        session,
+        settings.preferredCodingAgent,
+        settings.agentWorkspacePathHint
+      ),
       '```',
       '',
       '## 詳細系統提示詞（可直接搭配 session.md 與 frames/ 使用）',
@@ -253,24 +373,56 @@ function collectTextFiles(payload: ExportPayload) {
   return files;
 }
 
-/**
- * Writes the Agent Bundle directly into a user-selected local directory using
- * the File System Access API (Chrome / Edge on macOS & Windows).
- */
-export async function exportBundleToLocalFolder(payload: ExportPayload): Promise<string> {
-  const picker = (window as unknown as {
-    showDirectoryPicker?: (opts?: { mode?: 'read' | 'readwrite' }) => Promise<FileSystemDirectoryHandle>;
-  }).showDirectoryPicker;
+async function ensureWritePermission(handle: FileSystemDirectoryHandle): Promise<boolean> {
+  const permHandle = handle as unknown as {
+    queryPermission?: (opts: { mode: 'readwrite' }) => Promise<PermissionState>;
+    requestPermission?: (opts: { mode: 'readwrite' }) => Promise<PermissionState>;
+  };
 
-  if (!picker) {
-    throw new Error('此瀏覽器不支援直接寫入本機資料夾，請改用「下載 ZIP 壓縮包」。');
+  if (permHandle.queryPermission) {
+    const current = await permHandle.queryPermission({ mode: 'readwrite' });
+    if (current === 'granted') return true;
+  }
+  if (permHandle.requestPermission) {
+    const requested = await permHandle.requestPermission({ mode: 'readwrite' });
+    return requested === 'granted';
+  }
+  return true;
+}
+
+/**
+ * Writes the Agent Bundle directly into a user-selected (or previously bound)
+ * local directory using the File System Access API.
+ */
+export async function exportBundleToLocalFolder(
+  payload: ExportPayload,
+  existingDirHandle?: FileSystemDirectoryHandle | null
+): Promise<string> {
+  let rootHandle = existingDirHandle ?? null;
+
+  if (rootHandle) {
+    const ok = await ensureWritePermission(rootHandle);
+    if (!ok) {
+      throw new Error('未取得已綁定資料夾的寫入權限，請重新授權或選擇其他資料夾。');
+    }
+  } else {
+    const picker = (
+      window as unknown as {
+        showDirectoryPicker?: (opts?: { mode?: 'read' | 'readwrite' }) => Promise<FileSystemDirectoryHandle>;
+      }
+    ).showDirectoryPicker;
+
+    if (!picker) {
+      throw new Error('此瀏覽器不支援直接寫入本機資料夾，請改用「下載 ZIP 壓縮包」。');
+    }
+
+    rootHandle = await picker({ mode: 'readwrite' });
   }
 
-  const rootHandle = await picker({ mode: 'readwrite' });
   const folderName = buildFolderName(payload.session);
   const sessionDir = await rootHandle.getDirectoryHandle(folderName, { create: true });
 
-  const files = collectTextFiles(payload);
+  const files = collectBundleFiles(payload);
   let framesDir: FileSystemDirectoryHandle | null = null;
 
   for (const f of files) {
@@ -291,7 +443,7 @@ export async function exportBundleToLocalFolder(payload: ExportPayload): Promise
     }
   }
 
-  return folderName;
+  return `${rootHandle.name}/${folderName}`;
 }
 
 /**
@@ -306,7 +458,7 @@ export async function exportBundleAsZip(
   const root = zip.folder(folderName);
   if (!root) throw new Error('無法建立 ZIP 目錄');
 
-  const files = collectTextFiles(payload);
+  const files = collectBundleFiles(payload);
   for (const f of files) {
     root.file(f.path, f.content);
   }

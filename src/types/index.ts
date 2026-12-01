@@ -19,6 +19,8 @@ export type SummaryProvider = 'openai' | 'anthropic' | 'gemini' | 'ollama';
 
 export type SummaryTemplateId = 'course-notes' | 'meeting-minutes' | 'code-cheatsheet' | 'tldr' | 'custom';
 
+export type CodingAgentTarget = 'antigravity' | 'claude-code' | 'codex' | 'cursor';
+
 export interface SessionRecord {
   id: string;
   title: string;
@@ -93,6 +95,11 @@ export interface SummaryRecord {
 }
 
 export interface AppSettings {
+  // Coding Agent integration (no API key required)
+  preferredCodingAgent: CodingAgentTarget;
+  agentWorkspacePathHint: string;
+  autoIncludeAgentGuide: boolean;
+
   // Recording defaults
   defaultPreset: RecordingPreset;
   defaultSessionType: SessionType;
@@ -134,6 +141,7 @@ export interface UnfinishedRecordingInfo {
 
 export interface ExportOptions {
   includeSessionMd: boolean;
+  includeAgentGuide: boolean;
   includePromptTemplate: boolean;
   includeSummaryMd: boolean;
   includeSubtitlesVtt: boolean;

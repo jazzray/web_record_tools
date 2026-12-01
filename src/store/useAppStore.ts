@@ -1,5 +1,12 @@
 import { create } from 'zustand';
-import { db, deleteSessionCompletely, getAllSessions } from '../lib/db';
+import {
+  clearBoundExportDir,
+  db,
+  deleteSessionCompletely,
+  getAllSessions,
+  getBoundExportDir,
+  saveBoundExportDir,
+} from '../lib/db';
 import {
   clearActiveRecordingMeta,
   deleteMediaFiles,
@@ -17,6 +24,10 @@ import type {
 const SETTINGS_LS_KEY = 'recnote_studio_settings_v1';
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  preferredCodingAgent: 'antigravity',
+  agentWorkspacePathHint: '~/course-notes',
+  autoIncludeAgentGuide: true,
+
   defaultPreset: 'course-720p',
   defaultSessionType: 'course',
   defaultLanguage: 'zh',
@@ -61,6 +72,7 @@ interface AppState {
   isRecording: boolean;
   settings: AppSettings;
   settingsOpen: boolean;
+  boundExportDir: FileSystemDirectoryHandle | null;
   unfinishedRecording: UnfinishedRecordingInfo | null;
   toasts: ToastMessage[];
 
@@ -71,6 +83,8 @@ interface AppState {
   setIsRecording: (val: boolean) => void;
   updateSettings: (patch: Partial<AppSettings>) => void;
   setSettingsOpen: (open: boolean) => void;
+  bindExportFolder: () => Promise<FileSystemDirectoryHandle | null>;
+  unbindExportFolder: () => Promise<void>;
   deleteSession: (sessionId: string) => Promise<void>;
   renameSession: (sessionId: string, title: string) => Promise<void>;
   recoverUnfinishedRecording: () => Promise<void>;
@@ -87,18 +101,21 @@ export const useAppStore = create<AppState>((set, get) => ({
   isRecording: false,
   settings: loadPersistedSettings(),
   settingsOpen: false,
+  boundExportDir: null,
   unfinishedRecording: null,
   toasts: [],
 
   init: async () => {
     set({ isLoadingSessions: true });
-    const [sessions, unfinished] = await Promise.all([
+    const [sessions, unfinished, boundDir] = await Promise.all([
       getAllSessions(),
       detectUnfinishedRecording(),
+      getBoundExportDir(),
     ]);
     set({
       sessions,
       unfinishedRecording: unfinished,
+      boundExportDir: boundDir,
       isLoadingSessions: false,
     });
   },
@@ -126,6 +143,39 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   setSettingsOpen: (open) => set({ settingsOpen: open }),
+
+  bindExportFolder: async () => {
+    const picker = (
+      window as unknown as {
+        showDirectoryPicker?: (opts?: { mode?: 'read' | 'readwrite' }) => Promise<FileSystemDirectoryHandle>;
+      }
+    ).showDirectoryPicker;
+
+    if (!picker) {
+      get().pushToast('warning', '此瀏覽器不支援綁定本機資料夾（建議使用 Chrome / Edge），匯出時可使用 ZIP 下載。');
+      return null;
+    }
+
+    try {
+      const handle = await picker({ mode: 'readwrite' });
+      await saveBoundExportDir(handle);
+      set({ boundExportDir: handle });
+      get().pushToast('success', `已綁定預設匯出資料夾「${handle.name}/」`);
+      return handle;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (!msg.toLowerCase().includes('abort')) {
+        get().pushToast('error', `綁定資料夾失敗：${msg}`);
+      }
+      return null;
+    }
+  },
+
+  unbindExportFolder: async () => {
+    await clearBoundExportDir();
+    set({ boundExportDir: null });
+    get().pushToast('info', '已解除預設匯出資料夾綁定');
+  },
 
   deleteSession: async (sessionId) => {
     const target = get().sessions.find((s) => s.id === sessionId);

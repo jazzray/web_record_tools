@@ -1,9 +1,18 @@
 import { useMemo, useState } from 'react';
-import { Check, Copy, Download, FolderOutput, Terminal } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  Download,
+  FolderCheck,
+  FolderOutput,
+  Settings,
+  Terminal,
+} from 'lucide-react';
 import {
   buildAgentSessionMarkdown,
   buildCodingAgentInstruction,
   buildFolderName,
+  CODING_AGENT_PROFILES,
   exportBundleAsZip,
   exportBundleToLocalFolder,
   isDirectoryPickerSupported,
@@ -12,6 +21,7 @@ import { formatBytes } from '../lib/format';
 import { useAppStore } from '../store/useAppStore';
 import type {
   BookmarkRecord,
+  CodingAgentTarget,
   ExportOptions,
   KeyframeRecord,
   SessionRecord,
@@ -38,17 +48,24 @@ export function ExportPanel({
   videoBlob,
   audioBlob,
 }: Props) {
-  const { settings, pushToast } = useAppStore();
+  const {
+    settings,
+    boundExportDir,
+    updateSettings,
+    setSettingsOpen,
+    pushToast,
+  } = useAppStore();
 
   const [options, setOptions] = useState<ExportOptions>({
     includeSessionMd: true,
+    includeAgentGuide: settings.autoIncludeAgentGuide,
     includePromptTemplate: true,
     includeSummaryMd: Boolean(latestSummary),
     includeSubtitlesVtt: segments.length > 0,
     includeMetadataJson: true,
     includeFrames: keyframes.length > 0,
     includeAudio: Boolean(audioBlob),
-    includeVideo: false, // keep Agent Bundle lightweight by default; user can opt-in
+    includeVideo: false,
     summaryTemplateId: session.type === 'meeting' ? 'meeting-minutes' : 'course-notes',
   });
 
@@ -57,7 +74,15 @@ export function ExportPanel({
   const [copiedCmd, setCopiedCmd] = useState(false);
 
   const folderName = useMemo(() => buildFolderName(session), [session]);
-  const agentInstruction = useMemo(() => buildCodingAgentInstruction(session), [session]);
+  const agentInstruction = useMemo(
+    () =>
+      buildCodingAgentInstruction(
+        session,
+        settings.preferredCodingAgent,
+        settings.agentWorkspacePathHint
+      ),
+    [session, settings.preferredCodingAgent, settings.agentWorkspacePathHint]
+  );
 
   const sessionMdPreview = useMemo(
     () =>
@@ -86,11 +111,14 @@ export function ExportPanel({
     settings,
   };
 
-  const handleExportFolder = async () => {
+  const handleExportFolder = async (useBoundDir: boolean) => {
     setIsExporting(true);
     try {
-      const created = await exportBundleToLocalFolder(payload);
-      pushToast('success', `已寫入本機資料夾「${created}/」，可直接交給 Coding Agent 讀取！`);
+      const created = await exportBundleToLocalFolder(
+        payload,
+        useBoundDir ? boundExportDir : null
+      );
+      pushToast('success', `已寫入「${created}/」，可直接交給 Coding Agent 讀取！`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       if (!msg.toLowerCase().includes('abort')) {
@@ -118,7 +146,7 @@ export function ExportPanel({
   const handleCopyInstruction = async () => {
     await navigator.clipboard.writeText(agentInstruction);
     setCopiedCmd(true);
-    pushToast('success', '已複製 Coding Agent 提示指令');
+    pushToast('success', '已複製 Coding Agent 專屬指令');
     setTimeout(() => setCopiedCmd(false), 2000);
   };
 
@@ -139,28 +167,68 @@ export function ExportPanel({
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-          <span style={{ fontSize: 13, fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <span
+            style={{
+              fontSize: 13,
+              fontWeight: 600,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+            }}
+          >
             <Terminal size={14} style={{ color: 'var(--teal)' }} />
-            Coding Agent 專屬課程包（資料夾）
+            目標 Coding Agent（免 API Key）
           </span>
-          <span className="tag mono">{folderName}/</span>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => setSettingsOpen(true)}
+          >
+            <Settings size={12} />
+            綁定資料夾與路徑
+          </button>
         </div>
 
-        <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-          借鏡 Clipy AREC 與 Minutes 設計：將逐字稿、書籤與投影片截圖整合成標準 Markdown 資料夾，Claude Code / Cursor / Codex / Antigravity 直接讀取即可「看懂」整堂課。
+        {/* Quick Agent Target Switcher */}
+        <div className="segmented" style={{ width: '100%', display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)' }}>
+          {CODING_AGENT_PROFILES.map((p) => (
+            <button
+              key={p.id}
+              type="button"
+              className={settings.preferredCodingAgent === p.id ? 'active' : ''}
+              onClick={() =>
+                updateSettings({ preferredCodingAgent: p.id as CodingAgentTarget })
+              }
+            >
+              {p.shortName}
+            </button>
+          ))}
         </div>
 
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+          {supportsDirPicker && boundExportDir && (
+            <button
+              id="btn-export-bound-folder"
+              type="button"
+              className="btn btn-primary"
+              disabled={isExporting}
+              onClick={() => void handleExportFolder(true)}
+            >
+              <FolderCheck size={15} />
+              {isExporting ? '寫入中...' : `一鍵寫入 ${boundExportDir.name}/`}
+            </button>
+          )}
+
           {supportsDirPicker && (
             <button
               id="btn-export-folder"
               type="button"
-              className="btn btn-primary"
+              className={boundExportDir ? 'btn' : 'btn btn-primary'}
               disabled={isExporting}
-              onClick={() => void handleExportFolder()}
+              onClick={() => void handleExportFolder(false)}
             >
               <FolderOutput size={15} />
-              {isExporting ? '寫入中...' : '一鍵匯出至本機資料夾'}
+              {boundExportDir ? '另選本機資料夾...' : '匯出至本機資料夾'}
             </button>
           )}
 
@@ -172,14 +240,39 @@ export function ExportPanel({
             onClick={() => void handleExportZip()}
           >
             <Download size={15} />
-            {zipPct !== null ? `打包 ZIP (${zipPct}%)...` : '下載 ZIP 壓縮包'}
+            {zipPct !== null ? `打包 ZIP (${zipPct}%)...` : '下載 ZIP'}
           </button>
         </div>
+
+        <div style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>
+          輸出目錄：<span className="mono">{folderName}/</span>
+        </div>
+      </div>
+
+      {/* Ready-to-paste Coding Agent Prompt */}
+      <div className="field-group">
+        <div className="field-label">
+          <span>
+            給{' '}
+            {CODING_AGENT_PROFILES.find((p) => p.id === settings.preferredCodingAgent)?.name ??
+              'Coding Agent'}{' '}
+            的專屬指令
+          </span>
+          <button
+            type="button"
+            className="btn btn-teal btn-sm"
+            onClick={() => void handleCopyInstruction()}
+          >
+            {copiedCmd ? <Check size={12} /> : <Copy size={12} />}
+            {copiedCmd ? '已複製' : '複製指令'}
+          </button>
+        </div>
+        <pre className="code-preview">{agentInstruction}</pre>
       </div>
 
       {/* File Inclusion Checklist */}
       <div className="field-group">
-        <span className="field-label">選擇要匯出的檔案內容</span>
+        <span className="field-label">匯出檔案清單</span>
         <div className="checklist-grid">
           <label className="check-card">
             <input
@@ -190,6 +283,18 @@ export function ExportPanel({
             <div>
               <div className="check-card-title">session.md</div>
               <div className="check-card-desc">時間軸逐字稿 + 截圖連結</div>
+            </div>
+          </label>
+
+          <label className="check-card">
+            <input
+              type="checkbox"
+              checked={options.includeAgentGuide}
+              onChange={() => toggle('includeAgentGuide')}
+            />
+            <div>
+              <div className="check-card-title">AGENTS.md</div>
+              <div className="check-card-desc">Agent 自動導讀與規範檔</div>
             </div>
           </label>
 
@@ -288,22 +393,6 @@ export function ExportPanel({
             </div>
           </label>
         </div>
-      </div>
-
-      {/* Ready-to-paste Coding Agent Prompt */}
-      <div className="field-group">
-        <div className="field-label">
-          <span>貼給 Claude Code / Cursor / Codex / Antigravity 的推薦指令</span>
-          <button
-            type="button"
-            className="btn btn-teal btn-sm"
-            onClick={() => void handleCopyInstruction()}
-          >
-            {copiedCmd ? <Check size={12} /> : <Copy size={12} />}
-            {copiedCmd ? '已複製' : '複製指令'}
-          </button>
-        </div>
-        <pre className="code-preview">{agentInstruction}</pre>
       </div>
 
       {/* Preview of session.md */}

@@ -14,6 +14,13 @@ export interface MediaBlobFallback {
   blob: Blob;
 }
 
+export interface KeyValueRecord {
+  key: string;
+  value: unknown;
+}
+
+const BOUND_EXPORT_DIR_KEY = 'bound_export_dir_handle';
+
 class RecNoteDatabase extends Dexie {
   sessions!: Table<SessionRecord, string>;
   keyframes!: Table<KeyframeRecord, string>;
@@ -21,6 +28,7 @@ class RecNoteDatabase extends Dexie {
   transcripts!: Table<TranscriptRecord, string>;
   summaries!: Table<SummaryRecord, string>;
   mediaBlobs!: Table<MediaBlobFallback, string>;
+  kv!: Table<KeyValueRecord, string>;
 
   constructor() {
     super('recnote_studio_db');
@@ -31,6 +39,15 @@ class RecNoteDatabase extends Dexie {
       transcripts: 'sessionId, updatedAt',
       summaries: 'id, sessionId, createdAt, templateId',
       mediaBlobs: 'key, sessionId, kind',
+    });
+    this.version(2).stores({
+      sessions: 'id, createdAt, updatedAt, type, title',
+      keyframes: 'id, sessionId, timestampSec, source',
+      bookmarks: 'id, sessionId, timestampSec, createdAt',
+      transcripts: 'sessionId, updatedAt',
+      summaries: 'id, sessionId, createdAt, templateId',
+      mediaBlobs: 'key, sessionId, kind',
+      kv: 'key',
     });
   }
 }
@@ -66,4 +83,21 @@ export async function deleteSessionCompletely(sessionId: string): Promise<void> 
       await db.mediaBlobs.where('sessionId').equals(sessionId).delete();
     }
   );
+}
+
+export async function saveBoundExportDir(handle: FileSystemDirectoryHandle): Promise<void> {
+  await db.kv.put({ key: BOUND_EXPORT_DIR_KEY, value: handle });
+}
+
+export async function getBoundExportDir(): Promise<FileSystemDirectoryHandle | null> {
+  try {
+    const row = await db.kv.get(BOUND_EXPORT_DIR_KEY);
+    return (row?.value as FileSystemDirectoryHandle | undefined) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function clearBoundExportDir(): Promise<void> {
+  await db.kv.delete(BOUND_EXPORT_DIR_KEY);
 }

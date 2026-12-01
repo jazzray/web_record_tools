@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildAgentGuideMarkdown,
   buildAgentSessionMarkdown,
   buildCodingAgentInstruction,
   buildWebVtt,
@@ -81,9 +82,23 @@ describe('Agent Bundle exporter & frame detector', () => {
     expect(vtt).toContain('WEBVTT');
     expect(vtt).toContain('00:00:02.000 --> 00:00:08.000');
 
-    const instruction = buildCodingAgentInstruction(mockSession);
-    expect(instruction).toContain('session.md');
-    expect(instruction).toContain('frames/');
+    const agyCmd = buildCodingAgentInstruction(mockSession, 'antigravity', '~/course-notes');
+    expect(agyCmd).toContain('~/course-notes/');
+    expect(agyCmd).toContain('session.md');
+    expect(agyCmd).toContain('frames/');
+
+    const claudeCmd = buildCodingAgentInstruction(mockSession, 'claude-code', '~/course-notes');
+    expect(claudeCmd).toContain('claude "');
+
+    const codexCmd = buildCodingAgentInstruction(mockSession, 'codex', '~/course-notes');
+    expect(codexCmd).toContain('codex "');
+
+    const cursorCmd = buildCodingAgentInstruction(mockSession, 'cursor', '~/course-notes');
+    expect(cursorCmd).toContain('@2026-12-01_Docker_Networking_實戰/session.md');
+
+    const guide = buildAgentGuideMarkdown(mockSession);
+    expect(guide).toContain('# AGENTS.md');
+    expect(guide).toContain('frames/*.jpg');
   });
 
   it('computes normalized luminance diff between RGBA frame buffers', () => {
