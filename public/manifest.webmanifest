@@ -1,0 +1,16 @@
+{
+  "name": "RecNote Studio — 線上課程與會議錄影 AI 摘要工具",
+  "short_name": "RecNote Studio",
+  "description": "Local-first web recorder for online courses and meetings with automatic slide capture, transcription, synced replay, and Coding Agent bundle export.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0e0f11",
+  "theme_color": "#0e0f11",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

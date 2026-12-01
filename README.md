@@ -1,0 +1,45 @@
+# RecNote Studio
+
+本機優先（Local-First）的**線上課程／會議錄影、同步回放與 Coding Agent / LLM 摘要網頁工具**。
+
+針對 **macOS Chrome / Edge 瀏覽器分頁上課與開會** 情境設計，零後端依賴、開網頁即可使用，將錄影轉化為人類好回放、Coding Agent（Claude Code / Cursor / Codex / Antigravity）也看得懂的結構化資料夾。
+
+## 核心功能
+
+- **穩定長時錄製引擎**：
+  - 透過 `getDisplayMedia()` 擷取課程分頁畫面與分頁音訊，並可透過 Web Audio API 混入麥克風收音。
+  - 同時錄製輕量音軌，搭配 **OPFS（Origin Private File System）每 5 秒串流寫盤**，支援異常關閉分頁後的錄影復原與 WebM 時間軸拖拉修補。
+  - 內建 **Document Picture-in-Picture 懸浮控制條**，切換至課程分頁時仍可一鍵截圖、打重點書籤與結束儲存。
+- **投影片／畫面切換自動截圖**：
+  - 背景離屏 Canvas 像素差異比對，自動擷取投影片翻頁或 IDE 程式碼切換畫面存進 `frames/`，亦支援匯入本機既有影片檔後自動掃描截圖。
+- **三軌彈性語音轉文字（Transcription）**：
+  - **BYOK 雲端 API**：Groq Whisper（極速推薦）、OpenAI Whisper（含相容端點）、Google Gemini（自動切片突破 25MB 限制）。
+  - **純瀏覽器離線 Whisper**：透過 `@huggingface/transformers` 在 Web Worker 執行本地推論（macOS Apple Silicon 支援 WebGPU 加速，免 API Key）。
+  - **手動匯入 SRT / VTT / TXT 字幕檔**。
+- **同步回放工作台（Replay Studio）**：
+  - 倍速播放（`0.75x ~ 2x`）、WebVTT 字幕疊加、鍵盤快捷鍵（空白鍵播放／暫停、方向鍵 ±5 秒）、投影片時間軸縮圖點擊跳轉、逐字稿雙向同步高亮與全文搜尋。
+- **Coding Agent Bundle 匯出 + 內建 AI 摘要**：
+  - **一鍵匯出本機資料夾（File System Access API）或下載 ZIP**：輸出 `session.md`（含 YAML frontmatter、書籤、時間軸逐字稿與 `./frames/*.jpg` 參照）、`PROMPT_TEMPLATE.md`、`subtitles.vtt`、`metadata.json`、`frames/`、`audio.webm`、`recording.webm`。
+  - **內建一鍵 AI 摘要**：內建「技術課程筆記」、「會議紀要 & Action Items」、「Coding Agent 開發規格」、「30 秒精煉」與自訂模板；支援 Gemini（可附帶投影片截圖多模態理解）、OpenAI、Anthropic Claude、本機 Ollama，亦可一鍵複製「Prompt + 逐字稿」貼至任何 LLM 網頁版。
+
+## 快速啟動
+
+```bash
+npm install
+npm run dev
+```
+
+使用 Chrome 或 Edge 開啟本機網址即可開始使用（螢幕錄製 API 僅於 `localhost` 或 `HTTPS` 環境開放）。
+
+### macOS 錄製瀏覽器分頁聲音小提醒
+
+點擊「選擇分頁並開始錄製」後，在瀏覽器彈窗中選擇 **「Chrome 分頁」** 頁籤，並確認勾選左下角的 **「同時分享分頁音訊（Also share tab audio）」**。
+
+## 開發指令
+
+```bash
+npm run dev      # 啟動本機開發伺服器
+npm run test     # 執行 Vitest 單元測試
+npm run lint     # 執行 Oxlint 程式碼檢查
+npm run build    # TypeScript 型別檢查與正式打包
+```
