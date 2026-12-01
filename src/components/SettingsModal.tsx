@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  buildMcpSetupSnippet,
   CODING_AGENT_PROFILES,
   isDirectoryPickerSupported,
 } from '../lib/exporter';
@@ -59,6 +60,7 @@ export function SettingsModal() {
   const [draft, setDraft] = useState<AppSettings>(settings);
   const [showKeys, setShowKeys] = useState(false);
   const [copiedExample, setCopiedExample] = useState(false);
+  const [copiedMcp, setCopiedMcp] = useState(false);
 
   if (!settingsOpen) return null;
 
@@ -77,6 +79,7 @@ export function SettingsModal() {
     CODING_AGENT_PROFILES.find((p) => p.id === draft.preferredCodingAgent) ??
     CODING_AGENT_PROFILES[0];
   const exampleCmd = buildExampleCommand(draft.preferredCodingAgent, draft.agentWorkspacePathHint);
+  const mcpSnippet = buildMcpSetupSnippet(draft.preferredCodingAgent, draft.agentWorkspacePathHint);
   const supportsDirPicker = isDirectoryPickerSupported();
 
   const handleCopyExample = async () => {
@@ -84,6 +87,13 @@ export function SettingsModal() {
     setCopiedExample(true);
     pushToast('success', '已複製範例指令');
     setTimeout(() => setCopiedExample(false), 1800);
+  };
+
+  const handleCopyMcp = async () => {
+    await navigator.clipboard.writeText(mcpSnippet.code);
+    setCopiedMcp(true);
+    pushToast('success', '已複製 MCP Server 設定');
+    setTimeout(() => setCopiedMcp(false), 1800);
   };
 
   return (
@@ -335,6 +345,33 @@ export function SettingsModal() {
                     </button>
                   </div>
                   <pre className="code-preview">{exampleCmd}</pre>
+                </div>
+              </section>
+
+              <section className="settings-section">
+                <h3 className="settings-section-title">
+                  4. 本機 MCP Server 自動串接（免手動貼路徑，支援跨堂課搜尋與自動寫回筆記）
+                </h3>
+                <div style={{ fontSize: 12.5, color: 'var(--text-secondary)', lineHeight: 1.55 }}>
+                  本專案內建 <code>mcp/server.mjs</code>，提供 5 個 MCP 工具：
+                  <code>list_sessions</code>、<code>get_session</code>（支援 <code>latest</code>）、
+                  <code>search_sessions</code>、<code>get_session_frames</code>（直接回傳投影片圖片）、
+                  <code>save_session_notes</code>。註冊後即可直接對 Agent 說：「<em>{mcpSnippet.sampleAsk}</em>」。
+                </div>
+
+                <div className="field-group">
+                  <div className="field-label">
+                    <span>{mcpSnippet.title}</span>
+                    <button
+                      type="button"
+                      className="btn btn-teal btn-sm"
+                      onClick={() => void handleCopyMcp()}
+                    >
+                      {copiedMcp ? <Check size={12} /> : <Copy size={12} />}
+                      {copiedMcp ? '已複製 MCP 設定' : '複製 MCP 設定'}
+                    </button>
+                  </div>
+                  <pre className="code-preview">{mcpSnippet.code}</pre>
                 </div>
               </section>
             </>

@@ -252,6 +252,69 @@ export function buildCodingAgentInstruction(
   return `請閱讀 \`${fullPath}/session.md\` 以及裡面引用的 \`${fullPath}/frames/\` 關鍵畫面截圖，幫我整理成${roleDesc}，並將結果儲存為 \`${fullPath}/notes.md\`。`;
 }
 
+export function buildMcpSetupSnippet(
+  agentTarget: CodingAgentTarget,
+  workspacePathHint = '~/course-notes'
+): { title: string; code: string; sampleAsk: string } {
+  const notesDir = workspacePathHint.trim() || '~/course-notes';
+  const serverPath = '/path/to/web_record_tools/mcp/server.mjs';
+  const sampleAsk =
+    '幫我整理最新一堂課（latest）的技術課程筆記，檢視投影片截圖補上程式碼範例，並存成 notes.md';
+
+  if (agentTarget === 'claude-code') {
+    return {
+      title: 'Claude Code 終端機註冊 MCP 指令（將路徑換成你本機的 web_record_tools 位置）',
+      code: `claude mcp add recnote -- node ${serverPath} --dir ${notesDir}`,
+      sampleAsk,
+    };
+  }
+
+  if (agentTarget === 'codex') {
+    return {
+      title: 'OpenAI Codex CLI 註冊 MCP 指令（將路徑換成你本機的 web_record_tools 位置）',
+      code: `codex mcp add recnote -- node ${serverPath} --dir ${notesDir}`,
+      sampleAsk,
+    };
+  }
+
+  if (agentTarget === 'cursor') {
+    return {
+      title: 'Cursor（.cursor/mcp.json）設定檔',
+      code: JSON.stringify(
+        {
+          mcpServers: {
+            recnote: {
+              command: 'node',
+              args: [serverPath, '--dir', notesDir],
+            },
+          },
+        },
+        null,
+        2
+      ),
+      sampleAsk,
+    };
+  }
+
+  // Antigravity (agy)
+  return {
+    title: 'Antigravity (agy) MCP 設定檔（mcp_config.json）',
+    code: JSON.stringify(
+      {
+        mcpServers: {
+          recnote: {
+            command: 'node',
+            args: [serverPath, '--dir', notesDir],
+          },
+        },
+      },
+      null,
+      2
+    ),
+    sampleAsk,
+  };
+}
+
 export function isDirectoryPickerSupported(): boolean {
   return (
     typeof window !== 'undefined' &&

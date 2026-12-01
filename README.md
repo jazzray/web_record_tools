@@ -35,10 +35,40 @@ npm run dev
 
 點擊「選擇分頁並開始錄製」後，在瀏覽器彈窗中選擇 **「Chrome 分頁」** 頁籤，並確認勾選左下角的 **「同時分享分頁音訊（Also share tab audio）」**。
 
+## Coding Agent 本機 MCP Server 串接（Antigravity / Claude Code / Codex / Cursor）
+
+本專案內建本地 MCP Server（`mcp/server.mjs`），讓 Coding Agent 無須手動貼檔案路徑，就能自動掃描你的課程資料夾、讀取最新一堂課、檢視投影片截圖、跨堂課全文搜尋並直接寫回 `notes.md`：
+
+- **內建 5 個 MCP 工具**：`list_sessions`、`get_session`（支援 `"latest"`）、`search_sessions`、`get_session_frames`（直接回傳多模態圖片）、`save_session_notes`
+
+### 註冊範例（將 `/path/to/web_record_tools` 與 `~/course-notes` 換成你本機實際路徑）
+
+```bash
+# Claude Code
+claude mcp add recnote -- node /path/to/web_record_tools/mcp/server.mjs --dir ~/course-notes
+
+# OpenAI Codex CLI
+codex mcp add recnote -- node /path/to/web_record_tools/mcp/server.mjs --dir ~/course-notes
+```
+
+Antigravity (`mcp_config.json`) 或 Cursor (`.cursor/mcp.json`)：
+
+```json
+{
+  "mcpServers": {
+    "recnote": {
+      "command": "node",
+      "args": ["/path/to/web_record_tools/mcp/server.mjs", "--dir", "~/course-notes"]
+    }
+  }
+}
+```
+
 ## 開發指令
 
 ```bash
 npm run dev      # 啟動本機開發伺服器
+npm run mcp      # 啟動本機 MCP Server（stdio）
 npm run test     # 執行 Vitest 單元測試
 npm run lint     # 執行 Oxlint 程式碼檢查
 npm run build    # TypeScript 型別檢查與正式打包
