@@ -1,0 +1,10 @@
+services:
+  recnote:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: recnote-studio:latest
+    container_name: recnote-studio
+    ports:
+      - "${RECNOTE_PORT:-5173}:80"
+    restart: unless-stopped

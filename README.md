@@ -30,6 +30,13 @@
 - **關閉**：雙擊 `stop.command`（或在終端機執行 `./stop.command`）
 - **完整操作與排解說明**：請見 [`USAGE.md`](./USAGE.md)
 
+### Docker 啟動（免安裝本機 Node.js）
+
+```bash
+docker compose up -d --build   # 啟動（預設 http://localhost:5173）
+docker compose down            # 關閉
+```
+
 ### 手動啟動
 
 ```bash

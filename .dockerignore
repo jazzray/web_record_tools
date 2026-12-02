@@ -1,0 +1,16 @@
+.git
+.gitignore
+node_modules
+dist
+dist-ssr
+*.log
+*.local
+.recnote.pid
+.DS_Store
+.vscode
+.idea
+start.command
+stop.command
+USAGE.md
+README.md
+docker-compose.yml

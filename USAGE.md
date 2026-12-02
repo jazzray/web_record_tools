@@ -10,6 +10,7 @@
 | :--- | :--- |
 | `start.command` | **一鍵啟動** RecNote Studio（首次會自動安裝套件，啟動後自動用 Chrome 開啟） |
 | `stop.command` | **一鍵關閉** 背景執行中的 RecNote Studio 伺服器 |
+| `docker-compose.yml` / `Dockerfile` | **Docker 版啟動設定**（免安裝本機 Node.js，用 Nginx 提供正式版靜態網站） |
 | `USAGE.md` | 本使用說明文件 |
 
 > **小提示**：`start.command` 啟動後會在背景執行，因此你可以安心關掉終端機視窗；等錄影與整理結束後，再雙擊 `stop.command` 關閉即可。
@@ -57,6 +58,29 @@ cd ~/tools/web_record_tools
 > RECNOTE_PORT=5174 ./start.command
 > RECNOTE_PORT=5174 ./stop.command
 > ```
+
+### 方法 C：使用 Docker（免在本機安裝 Node.js）
+
+若你的電腦已安裝 **Docker Desktop**（Mac / Windows / Linux 皆適用），無須安裝 Node.js，直接執行：
+
+```bash
+# 進入專案資料夾
+cd ~/tools/web_record_tools
+
+# 建置並於背景啟動（預設開在 http://localhost:5173）
+docker compose up -d --build
+
+# 關閉並移除容器
+docker compose down
+```
+
+- **更換 Port**：例如改用 `8080`
+  ```bash
+  RECNOTE_PORT=8080 docker compose up -d
+  ```
+- **注意事項**：
+  - 請一樣用 Chrome / Edge 開啟 `http://localhost:5173`（不可用區網 HTTP IP，否則瀏覽器會停用螢幕錄製與本機資料夾匯出 API）。
+  - Docker 容器只負責提供網頁前端；若需串接本機 MCP Server（`mcp/server.mjs`）讓 AI 自動讀取 `~/course-notes`，仍需在本機有 Node.js 環境執行 MCP。
 
 ---
 
