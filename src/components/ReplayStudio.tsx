@@ -270,21 +270,24 @@ export function ReplayStudio() {
         settings.slideSensitivity,
         setScanPct
       );
-      if (extracted.length === 0) {
+      const fresh = extracted.filter(
+        (kf) => !keyframes.some((existing) => Math.abs(existing.timestampSec - kf.timestampSec) < 4)
+      );
+      if (fresh.length === 0) {
         pushToast('info', '未偵測到額外的投影片切換畫面');
         return;
       }
-      await db.keyframes.bulkPut(extracted);
+      await db.keyframes.bulkPut(fresh);
       const newUrlMap: Record<string, string> = {};
-      for (const kf of extracted) {
+      for (const kf of fresh) {
         newUrlMap[kf.id] = URL.createObjectURL(kf.blob);
       }
       setFrameUrls((prev) => ({ ...prev, ...newUrlMap }));
-      const merged = [...keyframes, ...extracted].sort((a, b) => a.timestampSec - b.timestampSec);
+      const merged = [...keyframes, ...fresh].sort((a, b) => a.timestampSec - b.timestampSec);
       setKeyframes(merged);
       await db.sessions.update(session.id, { keyframeCount: merged.length, updatedAt: Date.now() });
       await refreshSessions();
-      pushToast('success', `已從影片自動擷取 ${extracted.length} 張投影片關鍵畫面！`);
+      pushToast('success', `已從影片補抓 ${fresh.length} 張投影片關鍵畫面！`);
     } catch (err) {
       pushToast('error', `掃描畫面失敗：${err instanceof Error ? err.message : String(err)}`);
     } finally {
@@ -459,7 +462,7 @@ export function ReplayStudio() {
                       擷取此幀
                     </button>
                   )}
-                  {videoUrl && keyframes.length === 0 && (
+                  {videoUrl && (
                     <button
                       type="button"
                       className="btn btn-amber btn-sm"
@@ -467,7 +470,11 @@ export function ReplayStudio() {
                       onClick={() => void handleScanImportedFrames()}
                     >
                       <ScanSearch size={13} />
-                      {isScanningFrames ? `掃描中 ${scanPct}%` : '自動掃描投影片'}
+                      {isScanningFrames
+                        ? `掃描中 ${scanPct}%`
+                        : keyframes.length > 0
+                          ? '補掃描投影片'
+                          : '自動掃描投影片'}
                     </button>
                   )}
                 </div>
