@@ -36,7 +36,7 @@ kill_tree() {
 if [ -f "$PID_FILE" ]; then
   SAVED_PID="$(cat "$PID_FILE" 2>/dev/null || true)"
   if [ -n "$SAVED_PID" ] && kill -0 "$SAVED_PID" >/dev/null 2>&1; then
-    echo "🛑 正在停止 RecNote Studio（PID: $SAVED_PID）..."
+    echo "🛑 正在停止 RecNote Studio（PID: ${SAVED_PID}）..."
     kill_tree "$SAVED_PID"
     sleep 1
     if kill -0 "$SAVED_PID" >/dev/null 2>&1; then

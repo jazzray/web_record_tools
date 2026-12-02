@@ -45,7 +45,7 @@ echo "Node.js 版本：$(node -v)"
 if [ -f "$PID_FILE" ]; then
   OLD_PID="$(cat "$PID_FILE" 2>/dev/null || true)"
   if [ -n "$OLD_PID" ] && kill -0 "$OLD_PID" >/dev/null 2>&1; then
-    echo "✅ RecNote Studio 已在執行中（PID: $OLD_PID）"
+    echo "✅ RecNote Studio 已在執行中（PID: ${OLD_PID}）"
     echo "👉 網址：$URL"
     open_browser
     exit 0
@@ -105,5 +105,5 @@ if [ "$READY" -eq 1 ]; then
   echo "（此視窗現在可以安心關閉，服務會在背景持續執行。）"
   open_browser
 else
-  echo "⚠️  伺服器啟動較慢，請稍候再開啟 $URL，或查看 $LOG_FILE"
+  echo "⚠️  伺服器啟動較慢，請稍候再開啟 ${URL}，或查看 ${LOG_FILE}"
 fi

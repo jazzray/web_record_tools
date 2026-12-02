@@ -32,7 +32,7 @@ if ! command -v node >/dev/null 2>&1; then
 fi
 
 NODE_BIN="$(command -v node)"
-echo "Node.js 路徑：$NODE_BIN（$(node -v)）"
+echo "Node.js 路徑：${NODE_BIN}（$(node -v)）"
 echo "MCP Server：$SERVER_PATH"
 echo "課程筆記資料夾：$NOTES_DIR"
 echo ""
@@ -88,7 +88,7 @@ cfg.mcpServers.recnote = {
 };
 fs.writeFileSync(p, JSON.stringify(cfg, null, 2) + "\n", "utf8");
 '
-echo "  ✅ 已更新 $AGY_CONFIG（既有設定已保留並備份為 .bak）"
+echo "  ✅ 已更新 ${AGY_CONFIG}（既有設定已保留並備份為 .bak）"
 echo ""
 
 # 5. 註冊至 Claude Code (claude)
