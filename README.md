@@ -46,9 +46,22 @@ npm run dev
 
 使用 Chrome 或 Edge 開啟本機網址即可開始使用（螢幕錄製 API 僅於 `localhost` 或 `HTTPS` 環境開放）。
 
-### macOS 錄製瀏覽器分頁聲音小提醒
+## 日常操作提醒
 
-點擊「選擇分頁並開始錄製」後，在瀏覽器彈窗中選擇 **「Chrome 分頁」** 頁籤，並確認勾選左下角的 **「同時分享分頁音訊（Also share tab audio）」**。
+1. **瀏覽器與網址**：請務必使用 **Chrome 或 Edge** 開啟 `http://localhost:5173`（不可使用區網 HTTP IP，否則瀏覽器會停用螢幕錄製與本機資料夾匯出 API）。
+2. **macOS 錄製分頁聲音**：點擊「選擇分頁並開始錄製」後，在瀏覽器彈窗中選擇 **「Chrome 分頁」** 頁籤，並**務必勾選左下角的「同時分享分頁音訊（Also share tab audio）」**。
+3. **首次雙擊 `.command` 被系統擋住**：對 `start.command` 或 `stop.command` 按**右鍵 → 打開**一次，之後即可直接雙擊使用。
+4. **錄影結束記得匯出**：完成轉錄與整理後，點擊「匯出本機資料夾」存到 `~/course-notes`，本機 MCP Server 才能自動掃描給 AI 讀取。
+5. **使用完畢記得關閉**：
+   - 使用腳本啟動：雙擊 `stop.command`（或執行 `./stop.command`）。
+   - 使用 Docker 啟動：執行 `docker compose down`。
+6. **更新至最新版本**：
+   ```bash
+   git pull
+   # 若使用 Docker 版，更新後請重新建置啟動：
+   docker compose up -d --build
+   # 若使用本機腳本版，若套件有變動可先執行 npm install，再雙擊 start.command
+   ```
 
 ## Coding Agent 本機 MCP Server 串接（Antigravity / Claude Code / Codex / Cursor）
 
