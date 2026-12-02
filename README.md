@@ -69,7 +69,14 @@ npm run dev
 
 - **內建 5 個 MCP 工具**：`list_sessions`、`get_session`（支援 `"latest"`）、`search_sessions`、`get_session_frames`（直接回傳多模態圖片）、`save_session_notes`
 
-### 註冊範例（將 `/path/to/web_record_tools` 與 `~/course-notes` 換成你本機實際路徑）
+### 一鍵註冊 MCP（Antigravity / Claude Code / Codex 全自動設定）
+
+直接雙擊專案內的 `setup-mcp.command`（或在終端機執行 `./setup-mcp.command`），會自動：
+1. 驗證本機 `mcp/server.mjs` 可正常啟動。
+2. 安全合併寫入 **Antigravity (`agy`)** 的 `~/.gemini/antigravity/mcp_config.json`（不覆蓋既有設定）。
+3. 若本機有安裝 **Claude Code (`claude`)** 或 **OpenAI Codex (`codex`)**，自動一併註冊 `recnote` MCP Server。
+
+### 手動註冊範例（將 `/path/to/web_record_tools` 與 `~/course-notes` 換成你本機實際路徑）
 
 ```bash
 # Claude Code

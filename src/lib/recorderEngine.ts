@@ -113,6 +113,7 @@ export class RecordingController {
   private hasMicAudio = false;
 
   private previewVideoEl: HTMLVideoElement | null = null;
+  private imageCapture: { grabFrame: () => Promise<ImageBitmap> } | null = null;
   private slideDetector = new SlideChangeDetector(6);
   private autoCaptureSlides = true;
   private slideSensitivity: SensitivityLevel = 'medium';
@@ -122,6 +123,9 @@ export class RecordingController {
   private lastResumedAt = 0;
   private statsTimer: number | null = null;
   private slideTimer: number | null = null;
+  private slideTimerWorker: Worker | null = null;
+  private slideTimerWorkerUrl: string | null = null;
+  private isInspectingSlide = false;
   private isStopping = false;
 
   private keyframes: KeyframeRecord[] = [];
@@ -214,10 +218,25 @@ export class RecordingController {
 
     this.mixedAudioStream = destination.stream;
 
-    // Attach preview video
+    // Attach preview video & initialize ImageCapture for background-tab-safe frame grabbing
     this.previewVideoEl.srcObject = this.displayStream;
     this.previewVideoEl.muted = true;
     await this.previewVideoEl.play().catch(() => {});
+
+    this.imageCapture = null;
+    const captureVideoTrack = this.displayStream.getVideoTracks()[0];
+    const ImageCaptureCtor = (
+      globalThis as unknown as {
+        ImageCapture?: new (track: MediaStreamTrack) => { grabFrame: () => Promise<ImageBitmap> };
+      }
+    ).ImageCapture;
+    if (captureVideoTrack && ImageCaptureCtor) {
+      try {
+        this.imageCapture = new ImageCaptureCtor(captureVideoTrack);
+      } catch {
+        this.imageCapture = null;
+      }
+    }
 
     // 4. Prepare OPFS crash-safe streaming chunk writers
     this.videoMimeType = pickSupportedMimeType([
@@ -330,24 +349,117 @@ export class RecordingController {
       });
     };
 
-    this.slideTimer = window.setInterval(() => {
-      if (!this.autoCaptureSlides || this.isPaused || !this.previewVideoEl) return;
-      void this.slideDetector
-        .inspect(this.previewVideoEl, this.getElapsedSec(), this.slideSensitivity, this.sessionId)
+    const onSlideTick = () => {
+      if (!this.autoCaptureSlides || this.isPaused || this.isStopping || this.isInspectingSlide) {
+        return;
+      }
+      this.isInspectingSlide = true;
+      void this.inspectLiveSlide()
         .then((kf) => {
           if (kf) {
             this.keyframes.push(kf);
             void db.keyframes.put(kf);
             this.onKeyframeCaptured?.(kf);
           }
+        })
+        .finally(() => {
+          this.isInspectingSlide = false;
         });
-    }, 3500);
+    };
+
+    // Use a lightweight Web Worker timer so Chrome does not throttle slide checks in background tabs
+    this.startSlideTimer(onSlideTick, 3500);
 
     return {
       sessionId: this.sessionId,
       hasSystemAudio: this.hasSystemAudio,
       hasMicAudio: this.hasMicAudio,
     };
+  }
+
+  private startSlideTimer(onTick: () => void, intervalMs: number): void {
+    this.stopSlideTimer();
+    if (typeof Worker !== 'undefined' && typeof Blob !== 'undefined' && typeof URL !== 'undefined') {
+      try {
+        const code = `const id = setInterval(() => postMessage(0), ${intervalMs}); onmessage = () => { clearInterval(id); close(); };`;
+        const blob = new Blob([code], { type: 'application/javascript' });
+        this.slideTimerWorkerUrl = URL.createObjectURL(blob);
+        this.slideTimerWorker = new Worker(this.slideTimerWorkerUrl);
+        this.slideTimerWorker.onmessage = () => onTick();
+        return;
+      } catch {
+        this.stopSlideTimer();
+      }
+    }
+    this.slideTimer = window.setInterval(onTick, intervalMs);
+  }
+
+  private stopSlideTimer(): void {
+    if (this.slideTimerWorker) {
+      try {
+        this.slideTimerWorker.postMessage('stop');
+        this.slideTimerWorker.terminate();
+      } catch {
+        // ignore
+      }
+      this.slideTimerWorker = null;
+    }
+    if (this.slideTimerWorkerUrl) {
+      URL.revokeObjectURL(this.slideTimerWorkerUrl);
+      this.slideTimerWorkerUrl = null;
+    }
+    if (this.slideTimer !== null) {
+      clearInterval(this.slideTimer);
+      this.slideTimer = null;
+    }
+  }
+
+  private async grabLiveBitmap(): Promise<ImageBitmap | null> {
+    if (!this.imageCapture) return null;
+    const videoTrack = this.displayStream?.getVideoTracks()[0];
+    if (!videoTrack || videoTrack.readyState !== 'live') return null;
+    try {
+      return await this.imageCapture.grabFrame();
+    } catch {
+      return null;
+    }
+  }
+
+  private async inspectLiveSlide(): Promise<KeyframeRecord | null> {
+    const elapsedSec = this.getElapsedSec();
+    const bitmap = await this.grabLiveBitmap();
+    if (bitmap) {
+      try {
+        return await this.slideDetector.inspectFrame(
+          bitmap,
+          elapsedSec,
+          this.slideSensitivity,
+          this.sessionId
+        );
+      } finally {
+        bitmap.close();
+      }
+    }
+    if (!this.previewVideoEl) return null;
+    return this.slideDetector.inspect(
+      this.previewVideoEl,
+      elapsedSec,
+      this.slideSensitivity,
+      this.sessionId
+    );
+  }
+
+  private async captureLiveSnapshot(): Promise<{ blob: Blob; width: number; height: number } | null> {
+    const bitmap = await this.grabLiveBitmap();
+    if (bitmap) {
+      try {
+        return await captureVideoSnapshot(bitmap);
+      } finally {
+        bitmap.close();
+      }
+    }
+    if (!this.previewVideoEl) return null;
+    return captureVideoSnapshot(this.previewVideoEl);
   }
 
   getElapsedSec(): number {
@@ -372,8 +484,7 @@ export class RecordingController {
   }
 
   async captureManualKeyframe(label?: string): Promise<KeyframeRecord | null> {
-    if (!this.previewVideoEl) return null;
-    const snap = await captureVideoSnapshot(this.previewVideoEl);
+    const snap = await this.captureLiveSnapshot();
     if (!snap) return null;
 
     const elapsedSec = Math.round(this.getElapsedSec() * 10) / 10;
@@ -399,8 +510,8 @@ export class RecordingController {
     const elapsedSec = Math.round(this.getElapsedSec() * 10) / 10;
     let keyframeId: string | undefined;
 
-    if (captureFrame && this.previewVideoEl) {
-      const snap = await captureVideoSnapshot(this.previewVideoEl);
+    if (captureFrame) {
+      const snap = await this.captureLiveSnapshot();
       if (snap) {
         const kf: KeyframeRecord = {
           id: generateId('kf'),
@@ -443,10 +554,8 @@ export class RecordingController {
       clearInterval(this.statsTimer);
       this.statsTimer = null;
     }
-    if (this.slideTimer !== null) {
-      clearInterval(this.slideTimer);
-      this.slideTimer = null;
-    }
+    this.stopSlideTimer();
+    this.imageCapture = null;
 
     const stopRecorder = (rec: MediaRecorder | null) =>
       new Promise<void>((resolve) => {

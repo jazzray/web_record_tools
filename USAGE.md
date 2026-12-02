@@ -121,9 +121,15 @@ docker compose down
 
 ## 五、串接 AI 工具（Antigravity / Claude Code / Codex MCP）
 
-匯出到 `~/course-notes` 後，你可以讓本機的 Coding Agent 自動讀取你的最新課程紀錄並幫你寫筆記。
+匯出到 `~/course-notes` 後，你可以讓本機的 Coding Agent 自動讀取你的最新課程紀錄並幫你翻譯、寫筆記。
 
-將下列設定加入本機 MCP 設定檔（請把 `/你的路徑/` 換成實際路徑，例如 `/Users/你的帳號/tools/web_record_tools`）：
+### 最快方式：一鍵自動註冊（推薦）
+
+直接雙擊資料夾內的 **`setup-mcp.command`**（或在終端機執行 `./setup-mcp.command`），腳本會自動驗證 MCP Server 並一次完成 **Antigravity (`agy`)**、**Claude Code (`claude`)**、**OpenAI Codex (`codex`)** 的註冊（會保留你原本的其他 MCP 設定）。
+
+### 手動註冊參考
+
+將下列設定加入本機 MCP 設定檔（請把 `/你的路徑/` 換成實際路徑，例如 `/Users/你的帳號/code/web_record_tools`）：
 
 ### Antigravity（`~/.gemini/antigravity/mcp_config.json`）
 

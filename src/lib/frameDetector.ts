@@ -31,16 +31,48 @@ export function computeFrameDiff(prev: Uint8ClampedArray, curr: Uint8ClampedArra
   return pixels > 0 ? totalDiff / (pixels * 255) : 0;
 }
 
+export type FrameSource = HTMLVideoElement | ImageBitmap;
+
+function getFrameDimensions(source: FrameSource): { width: number; height: number } {
+  if (typeof ImageBitmap !== 'undefined' && source instanceof ImageBitmap) {
+    return { width: source.width, height: source.height };
+  }
+  const video = source as HTMLVideoElement;
+  if (video.readyState < 2) {
+    return { width: 0, height: 0 };
+  }
+  return { width: video.videoWidth, height: video.videoHeight };
+}
+
+export function shouldCaptureSlideChange(
+  lastCapturedSample: Uint8ClampedArray | null,
+  currSample: Uint8ClampedArray,
+  elapsedSec: number,
+  lastCapturedAtSec: number,
+  minCooldownSec: number,
+  sensitivity: SensitivityLevel
+): { shouldCapture: boolean; diffScore: number } {
+  if (!lastCapturedSample) {
+    return { shouldCapture: true, diffScore: 1 };
+  }
+  const diffScore = computeFrameDiff(lastCapturedSample, currSample);
+  const threshold = SENSITIVITY_THRESHOLDS[sensitivity];
+  const shouldCapture =
+    diffScore >= threshold && elapsedSec - lastCapturedAtSec >= minCooldownSec;
+  return { shouldCapture, diffScore };
+}
+
 export async function captureVideoSnapshot(
-  video: HTMLVideoElement,
+  source: FrameSource,
   maxWidth = 1280,
   quality = 0.82
 ): Promise<{ blob: Blob; width: number; height: number } | null> {
-  if (!video.videoWidth || !video.videoHeight) return null;
+  const { width: srcWidth, height: srcHeight } = getFrameDimensions(source);
+  if (!srcWidth || !srcHeight) return null;
 
-  const scale = Math.min(1, maxWidth / video.videoWidth);
-  const width = Math.max(1, Math.round(video.videoWidth * scale));
-  const height = Math.max(1, Math.round(video.videoHeight * scale));
+  const scale = Math.min(1, maxWidth / srcWidth);
+  const width = Math.max(1, Math.round(srcWidth * scale));
+  const height = Math.max(1, Math.round(srcHeight * scale));
 
   const canvas = document.createElement('canvas');
   canvas.width = width;
@@ -48,7 +80,7 @@ export async function captureVideoSnapshot(
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
-  ctx.drawImage(video, 0, 0, width, height);
+  ctx.drawImage(source, 0, 0, width, height);
 
   return new Promise((resolve) => {
     canvas.toBlob(
@@ -68,7 +100,7 @@ export async function captureVideoSnapshot(
 export class SlideChangeDetector {
   private diffCanvas: HTMLCanvasElement;
   private diffCtx: CanvasRenderingContext2D | null;
-  private lastSample: Uint8ClampedArray | null = null;
+  private lastCapturedSample: Uint8ClampedArray | null = null;
   private lastCapturedAtSec = -999;
   private minCooldownSec: number;
 
@@ -81,7 +113,7 @@ export class SlideChangeDetector {
   }
 
   reset(): void {
-    this.lastSample = null;
+    this.lastCapturedSample = null;
     this.lastCapturedAtSec = -999;
   }
 
@@ -91,33 +123,39 @@ export class SlideChangeDetector {
     sensitivity: SensitivityLevel,
     sessionId: string
   ): Promise<KeyframeRecord | null> {
-    if (!this.diffCtx || video.readyState < 2 || !video.videoWidth || !video.videoHeight) {
+    return this.inspectFrame(video, elapsedSec, sensitivity, sessionId);
+  }
+
+  async inspectFrame(
+    source: FrameSource,
+    elapsedSec: number,
+    sensitivity: SensitivityLevel,
+    sessionId: string
+  ): Promise<KeyframeRecord | null> {
+    const { width: srcWidth, height: srcHeight } = getFrameDimensions(source);
+    if (!this.diffCtx || !srcWidth || !srcHeight) {
       return null;
     }
 
-    this.diffCtx.drawImage(video, 0, 0, DIFF_WIDTH, DIFF_HEIGHT);
+    this.diffCtx.drawImage(source, 0, 0, DIFF_WIDTH, DIFF_HEIGHT);
     const currSample = this.diffCtx.getImageData(0, 0, DIFF_WIDTH, DIFF_HEIGHT).data;
 
-    let diffScore = 1;
-    let shouldCapture = false;
-
-    if (!this.lastSample) {
-      shouldCapture = true;
-    } else {
-      diffScore = computeFrameDiff(this.lastSample, currSample);
-      const threshold = SENSITIVITY_THRESHOLDS[sensitivity];
-      if (diffScore >= threshold && elapsedSec - this.lastCapturedAtSec >= this.minCooldownSec) {
-        shouldCapture = true;
-      }
-    }
-
-    this.lastSample = new Uint8ClampedArray(currSample);
+    // Compare against the last *captured* frame so gradual scrolling/motion cannot drift past the threshold
+    const { shouldCapture, diffScore } = shouldCaptureSlideChange(
+      this.lastCapturedSample,
+      currSample,
+      elapsedSec,
+      this.lastCapturedAtSec,
+      this.minCooldownSec,
+      sensitivity
+    );
 
     if (!shouldCapture) return null;
 
-    const snap = await captureVideoSnapshot(video);
+    const snap = await captureVideoSnapshot(source);
     if (!snap) return null;
 
+    this.lastCapturedSample = new Uint8ClampedArray(currSample);
     this.lastCapturedAtSec = elapsedSec;
     return {
       id: generateId('kf'),

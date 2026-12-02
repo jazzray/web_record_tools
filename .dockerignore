@@ -11,6 +11,7 @@ dist-ssr
 .idea
 start.command
 stop.command
+setup-mcp.command
 USAGE.md
 README.md
 docker-compose.yml
