@@ -24,6 +24,14 @@
 
 ## 快速啟動
 
+### 一鍵啟動／關閉（推薦，macOS 可直接雙擊）
+
+- **啟動**：雙擊 `start.command`（或在終端機執行 `./start.command`）
+- **關閉**：雙擊 `stop.command`（或在終端機執行 `./stop.command`）
+- **完整操作與排解說明**：請見 [`USAGE.md`](./USAGE.md)
+
+### 手動啟動
+
 ```bash
 npm install
 npm run dev
